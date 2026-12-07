@@ -2421,10 +2421,11 @@ beter is dan het instrument simpelweg altijd aanhouden, in beide helften van de 
 
     if len(cand):
         names_ = META["name"].to_dict()
-        tb_ = pd.DataFrame({"Status": cand["status"], "Nu actief": ["● JA" if a_ else "" for a_ in cand["active_now"].fillna(0)],
-                            "Regel": [scanner.describe(i_, names_)[0] for i_ in cand["id"]], "Gevonden": cand["found"],
-                            "Zoek n": cand["n"], "Zoek bp": cand["mean_bp"], "Zoek t": cand["t"], "Na kosten bp": cand["net_bp"],
-                            "Live n": cand["fwd_n"].fillna(0).astype(int), "Live bp": cand["fwd_mean_bp"], "Live t": cand["fwd_t"]}, index=cand["id"])
+        v_ = lambda c_: cand[c_].values                       # plain arrays: the table is indexed by rule id, not by row number
+        tb_ = pd.DataFrame({"Status": v_("status"), "Nu actief": ["● JA" if a_ else "" for a_ in cand["active_now"].fillna(0)],
+                            "Regel": [scanner.describe(i_, names_)[0] for i_ in cand["id"]], "Gevonden": v_("found"),
+                            "Zoek n": v_("n"), "Zoek bp": v_("mean_bp"), "Zoek t": v_("t"), "Na kosten bp": v_("net_bp"),
+                            "Live n": cand["fwd_n"].fillna(0).astype(int).values, "Live bp": v_("fwd_mean_bp"), "Live t": v_("fwd_t")}, index=cand["id"].values)
         scol = lambda v: f"color:{GREEN};font-weight:700" if v == "BEVESTIGD" else f"color:{RED}" if v == "VERWORPEN" else f"color:{AMBER}"
         ev = st.dataframe(tb_.style.map(scol, subset=["Status"]).map(lambda v: f"color:{GREEN};font-weight:700" if v else "", subset=["Nu actief"])
                           .format({c_: (lambda v: "—" if pd.isna(v) else f"{v:+.1f}") for c_ in ("Zoek bp", "Zoek t", "Na kosten bp", "Live bp", "Live t")}),
@@ -2457,6 +2458,8 @@ beter is dan het instrument simpelweg altijd aanhouden, in beide helften van de 
         sec("Wat veranderde sinds de nachthandel · gemiddelde beweging per stuk van de dag, vóór en na 6-12-2026")
         sd_ = pd.DataFrame(sh_)
         sd_["segment"] = sd_["segment"].map(scanner.SEG_NL)
+        for c__ in ("vol_na_bp", "t_verschil"):
+            sd_[c__] = ["—" if pd.isna(v__) else f"{v__:+.1f}" if c__ == "t_verschil" else f"{v__:.1f}" for v__ in sd_[c__]]
         st.dataframe(sd_.rename(columns={"instrument": "Instrument", "segment": "Dagdeel", "dagen_voor": "Dagen vóór", "dagen_na": "Dagen na", "gem_voor_bp": "Gem. vóór (bp)",
                                          "gem_na_bp": "Gem. na (bp)", "vol_voor_bp": "Beweeglijkheid vóór (bp)", "vol_na_bp": "Beweeglijkheid na (bp)", "t_verschil": "t van het verschil"}),
                      hide_index=True, width="stretch", height=300)
