@@ -21,6 +21,10 @@ CREATE TABLE IF NOT EXISTS sell_log(date TEXT, ticker TEXT, advies TEXT, reden T
 CREATE TABLE IF NOT EXISTS pattern_meta(pattern TEXT PRIMARY KEY, golive TEXT, version INTEGER);
 CREATE TABLE IF NOT EXISTS pattern_log(date TEXT, pattern TEXT, position REAL, ret REAL, PRIMARY KEY(date, pattern));
 CREATE TABLE IF NOT EXISTS pattern_signal(date TEXT, pattern TEXT, active INTEGER, action TEXT, logged_at TEXT, PRIMARY KEY(date, pattern));
+CREATE TABLE IF NOT EXISTS scan_candidates(id TEXT PRIMARY KEY, dataset TEXT, found TEXT, n INTEGER, mean_bp REAL, t REAL, q REAL, net_bp REAL, status TEXT,
+                                           fwd_n INTEGER, fwd_mean_bp REAL, fwd_t REAL, last_signal TEXT, active_now INTEGER);
+CREATE TABLE IF NOT EXISTS scan_forward(id TEXT, date TEXT, ret REAL, PRIMARY KEY(id, date));
+CREATE TABLE IF NOT EXISTS scan_runs(date TEXT PRIMARY KEY, tested INTEGER, new INTEGER, note TEXT);
 CREATE TABLE IF NOT EXISTS archive_log(date TEXT, dataset TEXT, rows INTEGER, note TEXT, PRIMARY KEY(date, dataset));
 """
 

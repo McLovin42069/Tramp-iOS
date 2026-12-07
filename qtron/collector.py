@@ -10,7 +10,7 @@ Usage:  python collector.py            (full run)
 """
 import sys, time, json
 import numpy as np, pandas as pd
-import store, feeds, patterns, alarm
+import store, feeds, patterns, alarm, scanner
 from universe import META
 
 PATTERN_TICKERS = ["SPY", "QQQ", "TLT", "EWH", "FXI", "EWT", "XLE"]
@@ -151,6 +151,14 @@ def run(quick=False):
             note["intraday_15m_ext"], note["nachtbars"] = int(n_ext), int(n_night)
         except Exception as e:
             note["intraday_15m_ext"] = f"fout: {type(e).__name__}"
+        try:                                         # pattern scanner on the grown archive
+            sn = scanner.run(META, day)
+            note["scan"] = {k: sn.get(k) for k in ("getest", "nieuw", "ext_dagen", "nacht_dagen")}
+            ok = store.read("SELECT id FROM scan_candidates WHERE status='BEVESTIGD' AND active_now=1")
+            if len(ok):
+                feeds.notify("Qtron patroonzoeker", "Bevestigde regel nu actief: " + "; ".join(scanner.describe(i, META["name"].to_dict())[0] for i in ok["id"]))
+        except Exception as e:
+            note["scan"] = f"fout: {type(e).__name__}: {str(e)[:80]}"
         f = D.get("funding") if D else None
         if f is not None and len(f):
             fl = f.stack().reset_index()

@@ -17,7 +17,7 @@ Qtron draait volledig op je eigen pc. Het toont waar geld heen stroomt, meet een
 | **COCKPIT** | Het dagelijkse overzicht: marktalarm, actieve regels, waar het geld heen stroomt, agenda. Begin hier. |
 | **GELDSTROMEN** | Signalen per instrument, stroomkaart, heatmap, echte fondsstromen, regime en ranglijsten. |
 | **INSTRUMENT** | Alles over één instrument: stromen, koersniveaus, positiegrootte, waardering, nieuws en winstdatum. |
-| **PATRONEN** | De zeven vaste regels: bewijs, uitvoering stap voor stap, risico's en de live-score. |
+| **PATRONEN** | De patroonzoeker, en de zeven oudere vaste regels met hun live-score. |
 | **ONDERZOEK** | Het voorspelmodel, de kwantscore en de toetsen, met de methode. |
 | **PORTEFEUILLE** | Papieren handel met kosten, risicoscherm, dagboek en vergelijking met een wereldindex. |
 | **ARCHIEF** | Wat Qtron onthoudt en wat de verzamelaar elke nacht vastlegt. |
@@ -42,7 +42,24 @@ Vier metingen: de S&P 500 onder zijn 200-dagengemiddelde, hoogrentende obligatie
 
 Getoetst op de S&P 500 sinds 1993: bij ROOD was de kans op meer dan 10% verlies binnen 20 dagen 6,7%, tegenover 0,7% bij GROEN. Uitstappen bij ORANJE of ROOD verkleinde het grootste verlies van −55% naar −31%, maar kostte ongeveer 3,5 procentpunt rendement per jaar. Het alarm voorspelt geen crash; het zegt dat het risico hoog staat.
 
-## Patronen
+## De patroonzoeker
+
+Sinds 6 december 2026 handelen de Amerikaanse beurzen 23 uur per dag. De patroonzoeker (sectie PATRONEN) doorzoekt elke nacht tienduizenden mogelijke regels van de vorm "houd instrument X aan in dagdeel T als signaal Y in een eerder dagdeel steeg of daalde".
+
+De dag is opgedeeld in zes stukken (Belgische tijd): nabeurs 22:00–02:00, nachtsessie 02:00–10:00, voorbeurs 10:00–15:30, openingsuur 15:30–16:30, middag 16:30–21:00, slotuur 21:00–22:00.
+
+Wie zo breed zoekt, vindt altijd toevalstreffers. Daarom werkt de zoeker als een trechter:
+
+1. **Zeef.** Een regel blijft alleen over als hij een correctie voor het totale aantal pogingen doorstaat, beter is dan het instrument altijd aanhouden, in beide helften van de periode werkt en meer oplevert dan de handelskosten.
+2. **Bevriezen.** De overblijver krijgt de datum van die dag en verandert nooit meer.
+3. **Live-test.** Alleen dagen daarna tellen. Na minstens 30 live-signalen met t boven 2 na kosten wordt hij **BEVESTIGD**; staat hij na 40 signalen negatief, dan wordt hij **VERWORPEN**.
+
+**Handel alleen op BEVESTIGD.** Een regel "IN TEST" is een van tienduizenden die getoetst zijn en zegt op zichzelf niets. Geen kandidaten is een normale uitkomst, zeker in de eerste maanden.
+
+Buiten de gewone beursuren is de handel dun en kun je alleen limietorders plaatsen. Ga na of je broker de nachtsessie aanbiedt.
+
+## Vaste regels (oud)
+
 
 Elke regel is bevroren op de startdatum. Vanaf dan legt Qtron elk signaal met tijdstempel vast en elk gerealiseerd rendement in een logboek dat niet achteraf te wijzigen is.
 

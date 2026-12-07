@@ -29,7 +29,7 @@ from plotly.subplots import make_subplots
 # 1. UNIVERSE  — edit here to expand. Format: (ticker, name, asset_class, group)
 #    Any Yahoo Finance symbol works. `pool` (Sankey node) is derived in POOL_OF.
 # ════════════════════════════════════════════════════════════════════════════
-import store, patterns, collector, alarm, risk, feeds
+import store, patterns, collector, alarm, risk, feeds, scanner
 from universe import U, STOCKS, META, STOCK_CLASSES
 
 CACHE_DIR = Path(__file__).parent / "cache"
@@ -1431,10 +1431,10 @@ def volume_profile_fig(P, t, days=60):
 ss = st.session_state
 SECTIONS = {"COCKPIT": ["COCKPIT"],
             "GELDSTROMEN": ["SIGNALEN", "COMMAND CENTER", "HEATMAP", "ECHTE STROMEN", "REGIME & LIQUIDITY", "LEADERBOARDS"],
-            "INSTRUMENT": ["DEEP DIVE"], "PATRONEN": ["PATRONEN"], "ONDERZOEK": ["VOORSPELLING", "METHODOLOGY"],
+            "INSTRUMENT": ["DEEP DIVE"], "PATRONEN": ["PATROONZOEKER", "PATRONEN"], "ONDERZOEK": ["VOORSPELLING", "METHODOLOGY"],
             "PORTEFEUILLE": ["PORTEFEUILLE"], "ARCHIEF": ["GEHEUGEN", "HANDLEIDING"]}
 LABELS = {"COMMAND CENTER": "STROOMKAART", "REGIME & LIQUIDITY": "REGIME & LIQUIDITEIT", "LEADERBOARDS": "RANGLIJSTEN", "VOORSPELLING": "MODEL & TOETSEN",
-          "METHODOLOGY": "METHODE", "GEHEUGEN": "GEHEUGEN & DATA"}
+          "METHODOLOGY": "METHODE", "GEHEUGEN": "GEHEUGEN & DATA", "PATRONEN": "VASTE REGELS (OUD)"}
 if "pins" not in ss:                      # first run of this session: restore everything from memory
     saved_ = mem_settings()
     qp = st.query_params.get("pins", "")
@@ -2383,7 +2383,89 @@ except Exception:
 if open_analyst:
     analyst()
 
-if view == "COCKPIT":
+if view == "PATROONZOEKER":
+    runs = mem_read("SELECT * FROM scan_runs ORDER BY date DESC LIMIT 30")
+    cand = mem_read("SELECT * FROM scan_candidates ORDER BY CASE status WHEN 'BEVESTIGD' THEN 0 WHEN 'IN TEST' THEN 1 ELSE 2 END, t DESC")
+    last_note = json.loads(runs["note"].iloc[0]) if len(runs) else {}
+    sec("Patroonzoeker · elke nacht tienduizenden hypothesen, daarna live bewijzen")
+    n_test, n_ok, n_rej = [int((cand["status"] == s_).sum()) if len(cand) else 0 for s_ in ("IN TEST", "BEVESTIGD", "VERWORPEN")]
+    k_ = st.columns(6)
+    with k_[0]:
+        kpi("Hypothesen getest", f"{int(runs['tested'].iloc[0]):,}".replace(",", ".") if len(runs) else "—", f"laatste run {runs['date'].iloc[0]}" if len(runs) else "nog niet gedraaid")
+    with k_[1]:
+        kpi("Door de zeef", f"{int(runs['new'].iloc[0])}" if len(runs) else "—", "nieuw bevroren in de laatste run", CYAN)
+    with k_[2]:
+        kpi("In live-test", f"{n_test}", "tellen nog niet als signaal", AMBER if n_test else DIM)
+    with k_[3]:
+        kpi("Live bevestigd", f"{n_ok}", "handelbaar signaal", GREEN if n_ok else DIM)
+    with k_[4]:
+        kpi("Verworpen", f"{n_rej}", "live negatief gebleken", RED if n_rej else DIM)
+    with k_[5]:
+        kpi("Nachthandel", f"{last_note.get('nacht_dagen', 0)} dagen", f"van {last_note.get('ext_dagen', 0)} dagen sessiedata · futures {last_note.get('fut_dagen', 0)}", CYAN)
+    st.markdown(f"""<div class='kpi' style='font-family:{MONO};font-size:12.5px;line-height:1.8;margin:8px 0'>
+<b>Hoe het werkt.</b> De handelsdag is opgedeeld in zes stukken (Belgische tijd): nabeurs 22:00–02:00 · <b style='color:{CYAN}'>nachtsessie 02:00–10:00 (nieuw sinds 6-12-2026)</b> ·
+voorbeurs 10:00–15:30 · openingsuur 15:30–16:30 · middag 16:30–21:00 · slotuur 21:00–22:00. De zoeker toetst voor elk instrument en elk stuk of een positie loont
+<i>als</i> het instrument zelf of een marktleider (S&P 500, Nasdaq, obligaties, goud, olie, dollar, hoogrentend) in een eerder stuk steeg of daalde, plus weekdagen.<br>
+<b>1. Zeef.</b> Wie zo breed zoekt, vindt altijd toevalstreffers. Een regel blijft alleen over als hij een correctie voor het totale aantal pogingen doorstaat,
+beter is dan het instrument simpelweg altijd aanhouden, in beide helften van de periode werkt en meer oplevert dan de handelskosten.<br>
+<b>2. Bevriezen.</b> Wat overblijft krijgt de datum van vandaag en verandert nooit meer.<br>
+<b>3. Live-test.</b> Alleen dagen ná die datum tellen. <b style='color:{GREEN}'>BEVESTIGD</b> na minstens {scanner.LIVE_MIN} live-signalen met t boven 2 na kosten;
+<b style='color:{RED}'>VERWORPEN</b> als hij na {scanner.LIVE_REJECT} signalen negatief staat. <b>Handel alleen op BEVESTIGD.</b></div>""", unsafe_allow_html=True)
+    b1_, b2_ = st.columns([1, 4])
+    with b1_:
+        if st.button("Nu scannen", key="scan_now", width="stretch", disabled=demo):
+            st.toast("Verzamelaar met scan gestart op de achtergrond; dit duurt enkele minuten." if ensure_collector(force=True) else "De verzamelaar draait al.")
+    with b2_:
+        st.markdown(f"<div class='note'>Met {last_note.get('ext_dagen', 0)} dagen sessiedata kan de zoeker alleen grote effecten zien. Het archief groeit elke nacht; "
+                    f"reken op maanden voordat er iets bevestigd kan zijn. Geen kandidaten is een normale uitkomst.</div>", unsafe_allow_html=True)
+
+    if len(cand):
+        names_ = META["name"].to_dict()
+        tb_ = pd.DataFrame({"Status": cand["status"], "Nu actief": ["● JA" if a_ else "" for a_ in cand["active_now"].fillna(0)],
+                            "Regel": [scanner.describe(i_, names_)[0] for i_ in cand["id"]], "Gevonden": cand["found"],
+                            "Zoek n": cand["n"], "Zoek bp": cand["mean_bp"], "Zoek t": cand["t"], "Na kosten bp": cand["net_bp"],
+                            "Live n": cand["fwd_n"].fillna(0).astype(int), "Live bp": cand["fwd_mean_bp"], "Live t": cand["fwd_t"]}, index=cand["id"])
+        scol = lambda v: f"color:{GREEN};font-weight:700" if v == "BEVESTIGD" else f"color:{RED}" if v == "VERWORPEN" else f"color:{AMBER}"
+        ev = st.dataframe(tb_.style.map(scol, subset=["Status"]).map(lambda v: f"color:{GREEN};font-weight:700" if v else "", subset=["Nu actief"])
+                          .format({c_: (lambda v: "—" if pd.isna(v) else f"{v:+.1f}") for c_ in ("Zoek bp", "Zoek t", "Na kosten bp", "Live bp", "Live t")}),
+                          hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key="scan_tbl",
+                          column_config={"Regel": st.column_config.TextColumn(width="large")}, height=min(520, 38 * len(tb_) + 40))
+        rows_ = ev.selection.rows if ev and ev.selection else []
+        hid = tb_.index[rows_[0]] if rows_ else tb_.index[0]
+        c_ = cand.set_index("id").loc[hid]
+        what, how = scanner.describe(hid, names_)
+        fw = mem_read("SELECT date, ret FROM scan_forward WHERE id=? ORDER BY date", (hid,))
+        cost_ = float(c_["mean_bp"] - c_["net_bp"])
+        st.markdown(f"""<div class='kpi' style='font-family:{MONO};font-size:13px;line-height:1.7;border-left:3px solid {GREEN if c_['status'] == 'BEVESTIGD' else AMBER if c_['status'] == 'IN TEST' else RED}'>
+<b style='font-size:15px'>{what}</b> &nbsp;<span style='color:{DIM}'>{c_['status']} · gevonden {c_['found']}</span><br>
+<b>Uitvoering:</b> {how}. Gerekende kosten {cost_:.1f} basispunt per keer.<br>
+<b>Zoekperiode:</b> {int(c_['n'])} signalen · gemiddeld {c_['mean_bp']:+.1f} basispunt · t = {c_['t']:+.1f} · na kosten {c_['net_bp']:+.1f} basispunt<br>
+<b style='color:{GREEN}'>Live sinds {c_['found']}:</b> {len(fw)} signalen{f" · gemiddeld {fw['ret'].mean() * 1e4:+.1f} basispunt · opgeteld {fw['ret'].sum() * 100:+.2f}%" if len(fw) else " · nog geen"}<br>
+<span style='color:{AMBER}'>{'Bevestigd op live-data. Begin klein en met limietorders: buiten de gewone uren is de handel dun.' if c_['status'] == 'BEVESTIGD' else 'Nog geen signaal: deze regel is een van tienduizenden die getoetst zijn en moet zich eerst live bewijzen.' if c_['status'] == 'IN TEST' else 'Verworpen: niet op handelen.'}</span></div>""",
+                    unsafe_allow_html=True)
+        if len(fw) >= 2:
+            cum_ = (fw.set_index(pd.to_datetime(fw["date"]))["ret"].cumsum() * 100)
+            fig = go.Figure(go.Scatter(x=cum_.index, y=cum_.values, mode="lines+markers", line=dict(color=GREEN, width=2), hovertemplate="%{x|%d-%m}: %{y:+.2f}%<extra></extra>"))
+            lay(fig, 240, title=dict(text="opgeteld live-rendement vóór kosten", font=dict(size=10, color=DIM)))
+            fig.update_yaxes(ticksuffix="%")
+            show(fig, key="scan_fwd")
+    else:
+        st.info("Nog geen regels door de zeef gekomen. Dat is normaal met weinig data; de zoeker draait elke nacht opnieuw op het gegroeide archief.")
+
+    sh_ = mem_settings().get("regime_shift") or []
+    if sh_:
+        sec("Wat veranderde sinds de nachthandel · gemiddelde beweging per stuk van de dag, vóór en na 6-12-2026")
+        sd_ = pd.DataFrame(sh_)
+        sd_["segment"] = sd_["segment"].map(scanner.SEG_NL)
+        st.dataframe(sd_.rename(columns={"instrument": "Instrument", "segment": "Dagdeel", "dagen_voor": "Dagen vóór", "dagen_na": "Dagen na", "gem_voor_bp": "Gem. vóór (bp)",
+                                         "gem_na_bp": "Gem. na (bp)", "vol_voor_bp": "Beweeglijkheid vóór (bp)", "vol_na_bp": "Beweeglijkheid na (bp)", "t_verschil": "t van het verschil"}),
+                     hide_index=True, width="stretch", height=300)
+        st.markdown("<div class='note'>De kolom t verschijnt pas na tien dagen nachthandel. Tot dan zijn de cijfers 'na' losse waarnemingen zonder betekenis.</div>", unsafe_allow_html=True)
+    if len(runs) > 1:
+        with st.expander("Logboek van de scans"):
+            st.dataframe(runs[["date", "tested", "new"]].rename(columns={"date": "Datum", "tested": "Hypothesen", "new": "Nieuw bevroren"}), hide_index=True, width="stretch")
+
+elif view == "COCKPIT":
     s20 = compute(P, stamp, 20, wt, tuple(ss.extra))[0]
     s20 = s20[s20.index.isin(META.index)]
     sg = all_signals()
@@ -2429,6 +2511,19 @@ if view == "COCKPIT":
         st.markdown(f"""<div class='kpi' style='font-family:{MONO};font-size:12.5px;line-height:1.7;border-left:4px solid {ac_};margin:8px 0'>
 <b style='color:{ac_};font-size:15px'>MARKTALARM {alarm.NAMES[AL['level']]}</b> &nbsp;<span style='color:{DIM}'>sinds {AL['days']} handelsdag{'en' if AL['days'] != 1 else ''} · stand {AL['date']}</span>
 &nbsp;·&nbsp; {alarm.ADVICE[AL['level']]}<br><span style='font-size:11.5px'>{dots}</span></div>""", unsafe_allow_html=True)
+    sc_ = mem_read("SELECT status, active_now, id FROM scan_candidates")
+    sr_ = mem_read("SELECT date, tested FROM scan_runs ORDER BY date DESC LIMIT 1")
+    ok_now = sc_[(sc_["status"] == "BEVESTIGD") & (sc_["active_now"] == 1)] if len(sc_) else sc_
+    g1_, g2_ = st.columns([5, 1])
+    with g1_:
+        st.markdown(f"<div class='kpi' style='font-family:{MONO};font-size:12.5px;line-height:1.7;border-left:4px solid {GREEN if len(ok_now) else CYAN};margin-bottom:8px'>"
+                    f"<b style='color:{CYAN}'>PATROONZOEKER</b> &nbsp;"
+                    + (f"{int(sr_['tested'].iloc[0]):,}".replace(",", ".") + f" hypothesen getest op {sr_['date'].iloc[0]} · " if len(sr_) else "nog niet gedraaid · ")
+                    + f"{int((sc_['status'] == 'IN TEST').sum()) if len(sc_) else 0} in live-test · <b style='color:{GREEN}'>{int((sc_['status'] == 'BEVESTIGD').sum()) if len(sc_) else 0} bevestigd</b>"
+                    + ("<br><b style='color:" + GREEN + "'>NU ACTIEF:</b> " + " · ".join(scanner.describe(i_, META["name"].to_dict())[0] for i_ in ok_now["id"]) if len(ok_now) else "")
+                    + "</div>", unsafe_allow_html=True)
+    with g2_:
+        st.button("Open zoeker", on_click=goto, args=(None, "PATROONZOEKER"), key="ck_scan", width="stretch")
     with st.expander("Agenda · rentebesluiten en winstcijfers van je posities en volglijst"):
         ag = []
         for d_ in (feeds.fomc_dates() if not demo else []):
@@ -2490,7 +2585,7 @@ if view == "COCKPIT":
     cl = collector_last()
     st.markdown(f"""<div class='kpi' style='font-family:{MONO};font-size:12.5px;line-height:1.8'>
 <b>1. COCKPIT</b> (dit scherm): elke dag de stand. Links de vaste regels die vandaag een positie voorschrijven, rechts waar het geld heen stroomt.<br>
-<b>2. PATRONEN</b>: de zeven regels die uit ruim 2.300 geteste varianten overbleven. Per regel het bewijs, de uitvoering stap voor stap, de risico's en de live-score sinds de start.<br>
+<b>2. PATRONEN</b>: de patroonzoeker toetst elke nacht tienduizenden hypothesen op de nieuwe sessiedata en laat de overblijvers zich live bewijzen. Handel alleen op BEVESTIGD.<br>
 <b>3. PORTEFEUILLE</b>: probeer het eerst met papieren geld. Qtron bewaakt de posities en geeft verkoopsignalen.<br>
 <b>4. ARCHIEF</b>: elke nacht legt de verzamelaar data vast die later nergens meer te krijgen is. Hoe langer Qtron draait, hoe meer er te toetsen valt.<br>
 <span style='color:{AMBER}'>Stand van het bewijs: geen enkele regel is statistisch bewezen op ongeziene data. Ze hielden na hun zoekperiode wel hetzelfde teken.

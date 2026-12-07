@@ -17,7 +17,8 @@
   3. Reageren Amerikaanse aandelen 's nachts op de Aziatische en Europese opening, en loopt een van beide voor?
   4. Hoe verloopt de koers na winstcijfers die na het slot komen, nu er 's nachts gehandeld kan worden?
   5. De opening op zondagavond tegenover het slot van vrijdag.
-- **Nog te bouwen na akkoord:** een scherm NACHT met de stand van de lopende sessie en deze vijf metingen.
+- **Gebouwd op 7-12-2026: de patroonzoeker** (`scanner.py`, scherm PATRONEN › PATROONZOEKER). Toetst elke nacht ruim 50.000 hypothesen op sessieniveau, met correctie voor het aantal pogingen, bevriezing en een live-test. Eerste run: 54.584 getest, 1 door de zeef.
+- **Nog open:** winstcijfers en de zondagavondopening als eigen hypothesefamilies; nachtbars zodra Yahoo ze levert; dezelfde zoeker op dagdata van Europa en Azië.
 
 ## Gebouwd op 13-11-2026
 
