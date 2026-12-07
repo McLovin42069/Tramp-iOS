@@ -7,14 +7,14 @@ import store
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
 
 
-def prices(tickers, period="3y", interval="1d"):
+def prices(tickers, period="3y", interval="1d", prepost=False):
     """Daily (or intraday) OHLCV panels {O,H,L,C,V} of [time x ticker]; tickers that fail are simply absent."""
     import yfinance as yf
     frames, tick = {}, list(dict.fromkeys(tickers))
     for i in range(0, len(tick), 40):
         ch = tick[i:i + 40]
         try:
-            raw = yf.download(ch, period=period, interval=interval, auto_adjust=True, group_by="ticker", threads=True, progress=False)
+            raw = yf.download(ch, period=period, interval=interval, auto_adjust=True, group_by="ticker", threads=True, progress=False, prepost=prepost)
         except Exception:
             continue
         for t in ch:
@@ -142,6 +142,25 @@ def archive_intraday(tickers, day=None):
     long = pd.concat({k: P[k].stack() for k in "OHLCV"}, axis=1).reset_index()
     long.columns = ["ts", "ticker", "o", "h", "l", "c", "v"]
     return store.archive_append("intraday_15m", long, ["ts", "ticker"], day or pd.Timestamp.today())
+
+
+def archive_extended(tickers, day=None, backfill=False):
+    """15-minute bars INCLUDING pre-market, after-hours and (once the data vendor carries it) the exchange night session
+    that started on 6 December 2026. Yahoo keeps 60 days of these; backfill=True fetches all 60 once, so the weeks before
+    and after the change are both on file. Returns (rows now in this month's file, bars between 20:00 and 04:00 New York)."""
+    day = pd.Timestamp(day or pd.Timestamp.today())
+    total, night = 0, 0
+    tick = list(dict.fromkeys(tickers))
+    for i in range(0, len(tick), 150):                      # in parts: sixty days of bars for a thousand names does not fit in memory at once
+        P = prices(tick[i:i + 150], period="60d" if backfill else "5d", interval="15m", prepost=True)
+        if P is None:
+            continue
+        long = pd.concat({k: P[k].stack() for k in "OHLCV"}, axis=1).reset_index()
+        long.columns = ["ts", "ticker", "o", "h", "l", "c", "v"]
+        hr = long["ts"].dt.hour
+        night += int(((hr >= 20) | (hr < 4)).sum())
+        total = store.archive_append("intraday_15m_ext", long, ["ts", "ticker"], day)
+    return total, night
 
 
 def archive_options(underlyings, day=None, n_exp=3):

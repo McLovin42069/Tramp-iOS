@@ -3271,7 +3271,7 @@ elif view == "GEHEUGEN":
     with a_:
         if len(arch):
             NAMES_ = {"intraday_15m": "Kwartierkoersen, alle instrumenten", "options_summary": "Optiemarkt: put/call, impliciete volatiliteit, scheefheid",
-                      "news_headlines": "Nieuwskoppen per instrument", "crypto_funding": "Financieringsrente doorlopende crypto-futures"}
+                      "news_headlines": "Nieuwskoppen per instrument", "intraday_15m_ext": "Kwartierkoersen incl. voorbeurs, nabeurs en nachtsessie (VS)", "crypto_funding": "Financieringsrente doorlopende crypto-futures"}
             ar = arch.assign(Dataset=arch["dataset"].map(NAMES_).fillna(arch["dataset"])).rename(
                 columns={"eerste": "Eerste dag", "laatste": "Laatste dag", "dagen": "Dagen", "rijen": "Rijen opgehaald"})
             st.dataframe(ar[["Dataset", "Eerste dag", "Laatste dag", "Dagen", "Rijen opgehaald", "MB"]], width="stretch", hide_index=True,

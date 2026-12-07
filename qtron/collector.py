@@ -142,6 +142,15 @@ def run(quick=False):
                 note[name] = int(fn(arg, day))
             except Exception as e:
                 note[name] = f"fout: {type(e).__name__}"
+        try:                                         # extended-hours bars of US-listed instruments (23-hour trading since 6 Dec 2026)
+            us = [t for t in META.index if META.at[t, "cls"] in ("US Stocks", "US Equities", "Sovereign Bonds", "Credit", "Commodities", "EM Equities",
+                                                                   "Europe Equities", "Asia-Pacific Equities", "Cash")
+                  and "." not in t and "=" not in t and "^" not in t]
+            first = not len(store.read("SELECT 1 FROM archive_log WHERE dataset='intraday_15m_ext' LIMIT 1"))
+            n_ext, n_night = feeds.archive_extended(us, day, backfill=first)
+            note["intraday_15m_ext"], note["nachtbars"] = int(n_ext), int(n_night)
+        except Exception as e:
+            note["intraday_15m_ext"] = f"fout: {type(e).__name__}"
         f = D.get("funding") if D else None
         if f is not None and len(f):
             fl = f.stack().reset_index()
